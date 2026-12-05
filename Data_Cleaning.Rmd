@@ -25,9 +25,8 @@ feature_cols <- c(
   "popularity", "duration_ms", "explicit", "danceability", "energy", "key",
   "loudness", "mode", "speechiness", "acousticness", "instrumentalness",
   "liveness", "valence", "tempo", "time_signature", "track_genre"
-) #contains names of Spotify features
+)
 
-#String manipulation
 normalize_text <- function(x) {
   x |>
     str_to_lower() |>
