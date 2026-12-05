@@ -34,7 +34,7 @@ plot_top_hours <- function(data, col = "artist_name", n = 10) {
   }
 
   ggplot(top_hours(data, col, n), aes(x = reorder(.data[[col]], hours), y = hours)) + 
-    geom_col(fill="purple") + 
+    geom_col(fill="#1DB954") + 
     coord_flip() + 
     labs(title = paste("Top", n, label), x = label, y = "Hours listened")
 }
@@ -75,13 +75,23 @@ plot_artist_skips <- function(data, which = "most", n = 10) {
   }
   
   ggplot(artist_skips(data, which, n), aes(x = reorder(artist_name, if(which == "most") skip_rate else -skip_rate), y = skip_rate)) + 
-    geom_col(fill="cyan") + 
+    geom_col(fill="#1DB954") + 
     coord_flip() + 
     labs(title = str_c(label, "-", "skipped Artists"), x = "Artist", y = "Skip rate")
 }
 
-# 4. Discovery vs. Repeat
+# 4. DISCOVERY VS. REPEAT
 
+discovery_by_year <- function(data) {
+  data |>
+    group_by(artist_name) |>
+    summarize(first_year = min(year)) |>
+    left_join(data, first_year, by = "artist_name") |>
+    mutate(is_new = year == first_year) |>
+    group_by(year) |>
+    summarize(prop_new = mean(is_new))
+}
 
-
-# 5. Summary
+plot_discovery <- function(data){
+  ggplot(discovery_by_year(data), aes(x = year, y = prop_new)) + geom_line(color = "#1DB954", linewidth = 1) + geom_point(color = "#1DB954", size = 1) + labs(title = "New Artist Listening Over Time", x = "Year", y = "% of plays from new artists")
+}
