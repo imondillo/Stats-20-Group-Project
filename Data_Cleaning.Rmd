@@ -43,30 +43,27 @@ make_key <- function(track, artist) {
   paste(normalize_text(track), normalize_text(artist), sep = "||")
 }
 
-#Import files -- Used help from Claude
-read_streaming_history <- function(paths) {
+read_streaming_history <- function(paths, file_names = basename(paths)) {
   needed <- c(
     "ts", "ms_played", "master_metadata_track_name",
     "master_metadata_album_artist_name", "master_metadata_album_album_name",
     "spotify_track_uri", "skipped", "shuffle", "platform",
     "reason_start", "reason_end"
   )
-  map_dfr(paths, function(p) {
+  map2_dfr(paths, file_names, function(p, nm) {
     d <- as_tibble(fromJSON(p, flatten = TRUE))
     d |>
       select(any_of(needed)) |>
       mutate(
-        across(everything(), as.character),  # avoid type clashes
-        # Video files hold mostly Wrapped stories / video loops
-        source = if_else(str_detect(basename(p), "Video"), "video", "audio")
+        across(everything(), as.character),
+        source = if_else(str_detect(nm, "Video"), "video", "audio")
       )
   })
 }
 
-#Clean history
 clean_history <- function(raw) {
   raw |>
-    transmute( #Used Claude
+    mutate(
       played_at    = ymd_hms(ts, tz = "UTC"),
       track_name   = master_metadata_track_name,
       artist_name  = master_metadata_album_artist_name,
@@ -75,12 +72,16 @@ clean_history <- function(raw) {
       ms_played    = as.numeric(ms_played),
       skipped      = as.logical(skipped),
       shuffle      = as.logical(shuffle),
-      platform, reason_start, reason_end, source
+      platform     = platform,
+      reason_start = reason_start,
+      reason_end   = reason_end,
+      source       = source,
+      .keep = "none"
     ) |>
     filter(!is.na(track_name), !is.na(artist_name), !is.na(played_at)) |>
     distinct(played_at, track_name, artist_name, ms_played, .keep_all = TRUE) |>
     mutate(
-      platform_clean = case_when( #Used Claude
+      platform_clean = case_when( 
         str_detect(str_to_lower(platform), "^ios")        ~ "iOS",
         str_detect(str_to_lower(platform), "^android")    ~ "Android",
         str_detect(str_to_lower(platform), "^windows")    ~ "Windows",
@@ -102,18 +103,19 @@ clean_history <- function(raw) {
     mutate(row_id = row_number(), .before = 1)
 }
 
-#Import data from Kaggle
 prep_kaggle <- function(path) {
   k <- read_csv(path, show_col_types = FALSE) |>
     select(-any_of(c("...1", "")))
 
-  k_by_id <- k |>
+  genres <- k |>
+    distinct(track_id, track_genre) |>
     group_by(track_id) |>
-    summarize(
-      across(-track_genre, first),
-      track_genre = str_c(unique(track_genre), collapse = "; "),
-      .groups = "drop"
-    ) |>
+    summarise(track_genre = str_c(track_genre, collapse = "; "), .groups = "drop")
+
+  k_by_id <- k |>
+    distinct(track_id, .keep_all = TRUE) |>
+    select(-track_genre) |>
+    left_join(genres, by = "track_id") |>
     mutate(match_key = make_key(track_name, str_split_i(artists, ";", 1)))
 
   lookup_id <- k_by_id |> select(track_id, all_of(feature_cols))
@@ -126,7 +128,6 @@ prep_kaggle <- function(path) {
   list(by_id = lookup_id, by_name = lookup_name)
 }
 
-#Merge history
 merge_history <- function(history, lookups) {
   by_id <- history |>
     inner_join(lookups$by_id, by = "track_id") |>
@@ -147,13 +148,18 @@ merge_history <- function(history, lookups) {
     select(-match_key)
 }
 
-#Data Analysis
-build_listening_dataset <- function(history_paths, kaggle_path, verbose = TRUE) {
-  history <- history_paths |> read_streaming_history() |> clean_history()
-  lookups <- prep_kaggle(kaggle_path)
+build_listening_dataset <- function(history_paths, kaggle_path = NULL,
+                                    file_names = basename(history_paths),
+                                    lookups = NULL, verbose = TRUE) {
+  keep <- str_detect(file_names, "Streaming_History_(Audio|Video).*\\.json$")
+  history_paths <- history_paths[keep]
+  file_names    <- file_names[keep]
+
+  history <- read_streaming_history(history_paths, file_names) |> clean_history()
+  if (is.null(lookups)) lookups <- prep_kaggle(kaggle_path)
   out <- merge_history(history, lookups)
 
-  if (verbose) { #Used Claude
+  if (verbose) {
     message("Plays after cleaning: ", nrow(out))
     print(count(out, match_type) |> mutate(pct = round(100 * n / sum(n), 1)))
   }
@@ -167,7 +173,7 @@ files <- list.files(
   pattern = "Streaming_History_(Audio|Video).*\\.json$",
   full.names = TRUE,
   recursive = TRUE
-) #Used Claude for debugging
+) 
 
 length(files)
 ```
@@ -177,6 +183,6 @@ df <- build_listening_dataset(files, "dataset.csv")
 
 head(df)
 
-write.csv(df, "listening_data.csv")
+#write.csv(df, "listening_data.csv")
 ```
 
