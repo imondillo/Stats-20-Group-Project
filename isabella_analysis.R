@@ -4,7 +4,7 @@ library("ggplot2")
 library("stringr")
 
 # Read in Data
-data <- read.csv("listening_data.csv")
+#data <- read.csv("listening_data.csv")
 
 # 2. TOP ARTISTS & TRACKS
 
@@ -45,24 +45,19 @@ plot_top_hours <- function(data, col = "artist_name", n = 10) {
 
 # artist_skips & plot_artist_skips: which can either be "most" or "least" and n can be any int from 5-20
 artist_skips <- function(data, which = "most", n = 10) {
-  if(which == "most") {
-    data |>
-      filter(played_at >= "2022-10-15") |>
-      group_by(artist_name) |>
-      summarize(num_plays = n(),
-                skip_rate = mean(skipped)) |>
-      filter(num_plays >= 50) |>
-      arrange(desc(skip_rate)) |>
-      head(n)
+  first_skip <- min(data$played_at[data$skipped %in% TRUE])
+  
+  rates <- data |>
+    filter(played_at >= first_skip) |>
+    group_by(artist_name) |>
+    summarize(num_plays = n(),
+              skip_rate = mean(skipped, na.rm = TRUE)) |>
+    filter(num_plays >= 50)
+  
+  if (which == "most") {
+    rates |> arrange(desc(skip_rate)) |> head(n)
   } else {
-    data |>
-      filter(played_at >= "2022-10-15") |>
-      group_by(artist_name) |>
-      summarize(num_plays = n(),
-                skip_rate = mean(skipped)) |>
-      filter(num_plays >= 50) |>
-      arrange(skip_rate) |>
-      head(n)
+    rates |> arrange(skip_rate) |> head(n)
   }
 }
 
@@ -86,12 +81,28 @@ discovery_by_year <- function(data) {
   data |>
     group_by(artist_name) |>
     summarize(first_year = min(year)) |>
-    left_join(data, first_year, by = "artist_name") |>
+    left_join(data, by = "artist_name") |>
     mutate(is_new = year == first_year) |>
     group_by(year) |>
-    summarize(prop_new = mean(is_new))
+    summarize(prop_new = mean(is_new)) |>
+    filter(year > min(year))
 }
 
 plot_discovery <- function(data){
   ggplot(discovery_by_year(data), aes(x = year, y = prop_new)) + geom_line(color = "#1DB954", linewidth = 1) + geom_point(color = "#1DB954", size = 1) + labs(title = "New Artist Listening Over Time", x = "Year", y = "% of plays from new artists")
+}
+
+# SUMMARY
+print_summary <- function(data) {
+# Top artist
+  top_artist <- top_hours(data, n = 1)
+# Most-skipped artist
+  most_skipped <- artist_skips(data, n = 1)
+# % new music per year
+  new_music <- discovery_by_year(data)
+  best_year <- new_music$year[which.max(new_music$prop_new)]
+
+  cat("Top artist: ", top_artist$artist_name, "\n", sep = "")
+  cat("Most-skipped artist: ", most_skipped$artist_name, "\n", sep = "")
+  cat("Year of most discovery: ", best_year, "\n", sep = "")
 }
