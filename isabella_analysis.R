@@ -72,10 +72,11 @@ plot_artist_skips <- function(data, which = "most", n = 10) {
   ggplot(artist_skips(data, which, n), aes(x = reorder(artist_name, if(which == "most") skip_rate else -skip_rate), y = skip_rate)) + 
     geom_col(fill="#1DB954") + 
     coord_flip() + 
-    labs(title = str_c(label, "-", "skipped Artists"), x = "Artist", y = "Skip rate")
+    scale_y_continuous(labels = scales::percent) +
+    labs(title = str_c(label, "-", "skipped Artists"), x = "Artist", y = "Skip rate (%)")
 }
 
-# 4. DISCOVERY VS. REPEAT
+# 4. DISCOVERY
 
 discovery_by_year <- function(data) {
   data |>
@@ -89,7 +90,27 @@ discovery_by_year <- function(data) {
 }
 
 plot_discovery <- function(data){
-  ggplot(discovery_by_year(data), aes(x = year, y = prop_new)) + geom_line(color = "#1DB954", linewidth = 1) + geom_point(color = "#1DB954", size = 1) + labs(title = "New Artist Listening Over Time", x = "Year", y = "% of plays from new artists")
+  ggplot(discovery_by_year(data), aes(x = year, y = prop_new)) + 
+    geom_line(color = "#1DB954", linewidth = 1) + geom_point(color = "#1DB954", size = 2) + 
+    scale_y_continuous(labels = scales::percent) +
+    labs(title = "New Artist Listening Over Time", x = "Year", y = "% of plays from new artists")
+}
+
+# ARTIST LOYALTY
+artist_loyalty <- function(data, n = 10) {
+  data |>
+    group_by(artist_name) |>
+    summarize(total_plays = n(),
+              unique_listening_days = length(unique(substr(played_at, 1, 10)))) |>
+    arrange(desc(unique_listening_days)) |>
+    head(n)
+}
+
+plot_artist_loyalty <- function(data, n = 10) {
+  ggplot(artist_loyalty(data, n), aes(x=reorder(artist_name, unique_listening_days), y=unique_listening_days)) +
+    geom_col(fill="#1DB954") + 
+    coord_flip() + 
+    labs(title = "Most Consistently Listened-To Artists", x = "Artist", y = "Unique listening days")
 }
 
 # SUMMARY
@@ -101,8 +122,12 @@ print_summary <- function(data) {
 # % new music per year
   new_music <- discovery_by_year(data)
   best_year <- new_music$year[which.max(new_music$prop_new)]
+  best_prop <- new_music$prop_new[which.max(new_music$prop_new)]
+# Most Consistently Listened-To artist
+  fav_artist <- artist_loyalty(data, n=1)
 
-  cat("Top artist: ", top_artist$artist_name, "\n", sep = "")
-  cat("Most-skipped artist: ", most_skipped$artist_name, "\n", sep = "")
-  cat("Year of most discovery: ", best_year, "\n", sep = "")
+  cat("Top artist: ", top_artist$artist_name, ", with ", round(top_artist$hours, 0), " hours of listening time\n", sep = "")
+  cat("Most-skipped artist: ", most_skipped$artist_name, ", with a skip rate of ", round(most_skipped$skip_rate * 100, 1), "%\n", sep = "")
+  cat("Year of most discovery: ", best_year, ", with ", round(best_prop * 100, 1), "% of listening coming from new artists\n", sep = "")
+  cat("Most consistently listened-to artist: ", fav_artist$artist_name, ", with ", fav_artist$unique_listening_days, " unique listening days\n", sep = "")
 }
