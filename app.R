@@ -17,7 +17,6 @@ source("isabella_analysis.R")
 source("genre_mood.R")
 source("time_patterns.R")
 source("data_cleaning.R")
-lookups <- prep_kaggle("dataset.csv")
 
 # START of ui
 ui <- navbarPage("My Spotify Wrapped",
@@ -129,18 +128,29 @@ server <- function(input, output) {
     if (is.null(input$json_files)) {
       "listening_data.csv"
     } else {
-      validate(need(
+      shiny::validate(need(
         any(grepl("Streaming_History_(Audio|Video).*\\.json$", input$json_files$name)),
         "Please select the Streaming_History_Audio_....json files from Spotify."))
       
       withProgress(message = "cleaning your data...", {
+        # load the Kaggle data only now, when it is needed
+        lookups <- prep_kaggle("dataset.csv")
+        
+        # skip Video history files, which cost memory
+        keep <- grepl("Streaming_History_Audio.*\\.json$", input$json_files$name)
+        
         df <- build_listening_dataset(
-          input$json_files$datapath,
-          file_names = input$json_files$name,
+          input$json_files$datapath[keep],
+          file_names = input$json_files$name[keep],
           lookups = lookups,
           verbose = FALSE)
+        
         tmp <- tempfile(fileext = ".csv")
         write.csv(df, tmp, row.names = FALSE)
+        
+        # free memory before the tabs load their own copies
+        rm(df, lookups)
+        gc()
         tmp
       })
     }
