@@ -916,15 +916,11 @@ ui <- navbarPage("My Spotify Wrapped",
        radioButtons("t_metric", "Heatmap shows:",
                     choices = c("Minutes" = "minutes", "Plays" = "plays")),
        selectInput("t_by", "Timeline grouped by: ",
-                    choices = c("Month" = "month", "Week" = "week")),
+                    choices = c("Month" = "month", "Week" = "week"))
        ),
        conditionalPanel("input.t_tabs == 'Late Night'",
           sliderInput("t_hours", "Late-night hours: ",
                    min = 0, max = 23, value = c(0,4))
-       ),
-       conditionalPanel("input.t_tabs == 'Mood by hour'",
-          sliderInput("t_minplays", "minimum plays per hour (mood chart):",
-                   min = 5, max = 100, value = 20)
        )
      ),
    mainPanel(
@@ -1019,7 +1015,7 @@ server <- function(input, output) {
     late_night_stats(time_data(), input$t_hours[1]:input$t_hours[2])
   )
   
-  output$t_mood <- renderPlot(plot_mood_by_hour(time_data(), input$t_minplays))
+  output$t_mood <- renderPlot(plot_mood_by_hour(time_data()))
   
   #livia part 
   genre_data <- reactive(load_genre_data(data_path()))
