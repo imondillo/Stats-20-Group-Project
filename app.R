@@ -9,6 +9,9 @@ library(stringr)
 library(forcats)
 library(lubridate)
 
+# increasing storage size for uploading
+options(shiny.maxRequestSize = 100 * 1024^2)
+
 # sourcing other files 
 source("isabella_analysis.R")
 source("genre_mood.R")
@@ -25,7 +28,18 @@ ui <- navbarPage("My Spotify Wrapped",
     base_font = font_google("Montserrat")
   ),
   inverse = TRUE,
-  
+  # uploading feature?
+  tabPanel("Upload",
+           fluidRow(
+             column(6, offset = 3,
+                    h3("Load your data"),
+                    p("Upload your cleaned listening_data.csv. If you skip this,",
+                      "the app uses the default file in the project folder."),
+                    fileInput("data_file", "Choose CSV file", accept = ".csv"),
+                    textOutput("data_status")
+             )
+           )
+  ),
   # artists & tracks
   tabPanel("Artists & Tracks",
     sidebarLayout(
@@ -106,7 +120,19 @@ ui <- navbarPage("My Spotify Wrapped",
 
 # server (data stuff)
 server <- function(input, output) {
-  data <- reactive(read.csv("listening_data.csv"))
+  data_path <- reactive({
+    if (is.null(input$data_file)) {
+      "listening_data.csv"
+    } else {
+      input$data_file$datapath
+    }
+  })
+  
+  data <- reactive(read.csv(data_path()))
+  
+  output$data_status <- renderText({
+    paste("Currently using", nrow(data()), "plays.")
+  })
 
   # top artists/tracks
   output$b_top_hoursPL  <- renderPlot(plot_top_hours(data(), input$b_col, input$b_n) + theme_minimal())
@@ -138,7 +164,7 @@ server <- function(input, output) {
   output$t_mood <- renderPlot(plot_mood_by_hour(time_data(), input$t_minplays))
   
   #livia part 
-  genre_data <- reactive(load_genre_data("listening_data.csv"))
+  genre_data <- reactive(load_genre_data(data_path()))
   genre_mood_server(input, output, genre_data)
 }
 
