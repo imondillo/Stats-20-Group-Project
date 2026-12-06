@@ -10,12 +10,14 @@ library(forcats)
 library(lubridate)
 
 # increasing storage size for uploading
-options(shiny.maxRequestSize = 100 * 1024^2)
+options(shiny.maxRequestSize = 200 * 1024^2)
 
 # sourcing other files 
 source("isabella_analysis.R")
 source("genre_mood.R")
 source("time_patterns.R")
+source("data_cleaning.R")
+lookups <- prep_kaggle("dataset.csv")
 
 # START of ui
 ui <- navbarPage("My Spotify Wrapped",
@@ -33,9 +35,10 @@ ui <- navbarPage("My Spotify Wrapped",
            fluidRow(
              column(6, offset = 3,
                     h3("Load your data"),
-                    p("Upload your cleaned listening_data.csv. If you skip this,",
+                    p("Upload your spotify listening data (JSON). If you skip this,",
                       "the app uses the default file in the project folder."),
-                    fileInput("data_file", "Choose CSV file", accept = ".csv"),
+                    fileInput("json_files", "Choose JSON file", multiple = TRUE,
+                              accept = ".json"),
                     textOutput("data_status")
              )
            )
@@ -88,7 +91,9 @@ ui <- navbarPage("My Spotify Wrapped",
        ),
        conditionalPanel("input.t_tabs == 'Late Night'",
           sliderInput("t_hours", "Late-night hours: ",
-                   min = 0, max = 23, value = c(0,4)),
+                   min = 0, max = 23, value = c(0,4))
+       ),
+       conditionalPanel("input.t_tabs == 'Mood by hour'",
           sliderInput("t_minplays", "minimum plays per hour (mood chart):",
                    min = 5, max = 100, value = 20)
        )
@@ -121,10 +126,23 @@ ui <- navbarPage("My Spotify Wrapped",
 # server (data stuff)
 server <- function(input, output) {
   data_path <- reactive({
-    if (is.null(input$data_file)) {
+    if (is.null(input$json_files)) {
       "listening_data.csv"
     } else {
-      input$data_file$datapath
+      validate(need(
+        any(grepl("Streaming_History_(Audio|Video).*\\.json$", input$json_files$name)),
+        "Please select the Streaming_History_Audio_....json files from Spotify."))
+      
+      withProgress(message = "cleaning your data...", {
+        df <- build_listening_dataset(
+          input$json_files$datapath,
+          file_names = input$json_files$name,
+          lookups = lookups,
+          verbose = FALSE)
+        tmp <- tempfile(fileext = ".csv")
+        write.csv(df, tmp, row.names = FALSE)
+        tmp
+      })
     }
   })
   
