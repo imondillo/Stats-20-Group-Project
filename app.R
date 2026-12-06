@@ -1,0 +1,127 @@
+library(shiny)
+library(bslib)
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+library(ggrepel)
+library(stringr)
+library(forcats)
+library(lubridate)
+
+source("isabella_analysis.R")
+source("genre_mood.R")
+source("time_patterns.R")
+
+ui <- navbarPage("My Spotify Wrapped",
+                 tabPanel("Artists & Tracks",
+                sidebarLayout(
+                sidebarPanel(
+                selectInput("b_col", "Show top:",
+                choices = c("Artists" = "artist_name", "Tracks" = "track_name")),
+                sliderInput("b_n", "How many to show:", min = 5, max = 20, value = 10),
+                radioButtons("b_which", "Skip rates:",
+                choices = c("Most skipped" = "most", "Least skipped" = "least"))
+             ),
+             mainPanel(
+               tabsetPanel(
+                 tabPanel("Top Listened",
+                          plotOutput("b_top_hoursPL"),
+                          tableOutput("b_top_hoursTB")),
+                 tabPanel("Skip Rates",
+                          plotOutput("b_skipPL"),
+                          tableOutput("b_skipTB")),
+                 tabPanel("Discovery",
+                          plotOutput("b_discoveryPL")),
+                 tabPanel("Loyalty",
+                          plotOutput("b_loyaltyPL"),
+                          tableOutput("b_loyaltyTB")),
+                 tabPanel("Summary",
+                          verbatimTextOutput("b_summary"))
+               )
+             )
+           )
+  ),
+  
+  tabPanel("Time Patterns",
+   sidebarLayout(
+     sidebarPanel(
+       radioButtons("t_metric", "Heatmap shows:",
+                    choices = c("Minutes" = "minutes", "Plays" = "plays")),
+       selectInput("t_by", "Timeline grouped by: ",
+                    choices = c("Month" = "month", "Week" = "week")),
+       sliderInput("t_hours", "Late-night hours: ",
+                   min = 0, max = 23, value = c(0,4)),
+       sliderInput("t_minplays", "minimum plays per hour (mood chart):",
+                   min = 5, max = 100, value = 20)
+     ),
+   mainPanel(
+     tabsetPanel(
+       tabPanel("When I listen",
+                plotOutput("t_heatmap"),
+                plotOutput("t_timeline")),
+       tabPanel("Platforms & streaks",
+                plotOutput("t_platform"),
+                tableOutput("t_streak")),
+       tabPanel("Shuffle",
+                plotOutput("t_shuffle_plot"),
+                tableOutput("t_shuffle_table")),
+       tabPanel("Late Night",
+                tableOutput("t_late")),
+       tabPanel("Mood by hour",
+                plotOutput("t_mood"))
+     )
+   )
+   )
+   
+  ),
+  genre_mood_tab
+           
+) #END
+
+
+
+server <- function(input, output) {
+  data <- reactive(read.csv("listening_data.csv"))
+
+  # top artists/tracks
+  output$b_top_hoursPL  <- renderPlot(plot_top_hours(data(), input$b_col, input$b_n))
+  output$b_top_hoursTB <- renderTable(top_hours(data(), input$b_col, input$b_n))
+  # skip rates
+  output$b_skipPL  <- renderPlot(plot_artist_skips(data(), input$b_which, input$b_n))
+  output$b_skipTB <- renderTable(artist_skips(data(), input$b_which, input$b_n))
+  # discovery (no inputs needed)
+  output$b_discoveryPL <- renderPlot(plot_discovery(data()))
+  # loyalty
+  output$b_loyaltyPL  <- renderPlot(plot_artist_loyalty(data(), input$b_n))
+  output$b_loyaltyTB<- renderTable(artist_loyalty(data(), input$b_n))
+  # summary: print_summary() uses cat(), so it needs renderPrint
+  output$b_summary <- renderPrint(print_summary(data()))
+  
+  #time patterns
+  time_data <- reactive({
+    d <- data()
+    d$played_at <- ymd_hms(d$played_at, tz = "UTC", truncated = 3)
+    prep_time_data(d)
+  })
+  
+  output$t_heatmap  <- renderPlot(plot_heatmap(time_data(), input$t_metric))
+  output$t_timeline <- renderPlot(plot_listening_timeline(time_data(), input$t_by))
+  
+  output$t_platform <- renderPlot(plot_platform_breakdown(time_data()))
+  output$t_streak   <- renderTable(head(longest_streak(time_data()), 5))
+  
+  output$t_shuffle_plot  <- renderPlot(shuffle_vs_intentional(time_data()))
+  output$t_shuffle_table <- renderTable(shuffle_summary(time_data()))
+  
+  output$t_late <- renderTable(
+    late_night_stats(time_data(), input$t_hours[1]:input$t_hours[2])
+  )
+  
+  output$t_mood <- renderPlot(plot_mood_by_hour(time_data(), input$t_minplays))
+  
+  #livia
+  genre_data <- reactive(load_genre_data("listening_data.csv"))
+  genre_mood_server(input, output, genre_data)
+}
+
+shinyApp(ui, server)
