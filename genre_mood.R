@@ -252,21 +252,42 @@ plot_genre_fingerprint <- function(df) {
 
 # Shiny Tab
 
-# Creates one tab in the app, called "Genre & Mood"
+# Creates one tab in the app called "Genre & Mood"
 
 genre_mood_tab <- tabPanel("Genre & Mood",
+                           
                            sidebarLayout(
+                             
                              sidebarPanel(
-                               # a range slider with 2 handles
-                               sliderInput("c_years", "Years", min = 2019, max = 2026, value = c(2019, 2026), sep = ""),
-                               # a dropdown menu with ID "c_genre"
-                               selectInput("c_genre", "Pick a genre for the mood charts", choices = "All genres")),
-                             mainPanel(plotOutput("c_top_genres"), 
-                                       plotOutput("c_genre_time"),
-                                       plotOutput("c_mood_map"), 
-                                       tableOutput("c_mood_table"),
-                                       plotOutput("c_fingerprint"),
-                                       tableOutput("c_fingerprint_table"))))
+                               
+                               # Year range slider
+                               sliderInput("c_years", "Years",
+                                           min = 2019, max = 2026,
+                                           value = c(2019, 2026), sep = ""),
+                               
+                               # Genre dropdown
+                               selectInput("c_genre",
+                                           "Pick a genre for the mood charts",
+                                           choices = "All genres")
+                             ),
+                             mainPanel(
+                               # Create subtabs for each graph
+                               tabsetPanel(
+                                 #Subtab 1 -  top Genres
+                                 tabPanel("Top Genres",
+                                          plotOutput("c_top_genres") ),
+                                 # Subtab 2: Genre Trends Over Time
+                                 tabPanel("Genre Trends",
+                                          plotOutput("c_genre_time")),
+                                 #Subtab 3: Mood Map
+                                 tabPanel("Mood Map",
+                                          plotOutput("c_mood_map"),
+                                          tableOutput("c_mood_table")),
+                                 # Subtab 4 Genre fingerprint
+                                 tabPanel("Genre Fingerprint",
+                                          plotOutput("c_fingerprint"),
+                                          tableOutput("c_fingerprint_table")
+                                 )))))
 
 # build the server
 # input = holds the current value of every slider and drop down
