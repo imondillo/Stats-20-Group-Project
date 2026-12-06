@@ -18,6 +18,7 @@ source("genre_mood.R")
 source("time_patterns.R")
 source("data_cleaning.R")
 lookups <- prep_kaggle("dataset.csv")
+gc()
 
 # START of ui
 ui <- navbarPage("My Spotify Wrapped",
@@ -134,13 +135,17 @@ server <- function(input, output) {
         "Please select the Streaming_History_Audio_....json files from Spotify."))
       
       withProgress(message = "cleaning your data...", {
+        # skip Video history files, which are mostly noise and cost memory
+        keep <- grepl("Streaming_History_Audio.*\\.json$", input$json_files$name)
         df <- build_listening_dataset(
-          input$json_files$datapath,
-          file_names = input$json_files$name,
+          input$json_files$datapath[keep],
+          file_names = input$json_files$name[keep],
           lookups = lookups,
           verbose = FALSE)
         tmp <- tempfile(fileext = ".csv")
         write.csv(df, tmp, row.names = FALSE)
+        rm(df)
+        gc()          # free the cleaned copy before the tabs load their own
         tmp
       })
     }
