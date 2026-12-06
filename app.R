@@ -1,3 +1,4 @@
+# installing necessary libraries
 library(shiny)
 library(bslib)
 library(dplyr)
@@ -8,10 +9,12 @@ library(stringr)
 library(forcats)
 library(lubridate)
 
+# sourcing other files 
 source("isabella_analysis.R")
 source("genre_mood.R")
 source("time_patterns.R")
 
+# START of ui
 ui <- navbarPage("My Spotify Wrapped",
   # setting theme
   theme = bs_theme(
@@ -98,25 +101,21 @@ ui <- navbarPage("My Spotify Wrapped",
   ),
   genre_mood_tab
            
-) #END
+) #END of ui 
 
 
-
+# server (data stuff)
 server <- function(input, output) {
   data <- reactive(read.csv("listening_data.csv"))
 
   # top artists/tracks
   output$b_top_hoursPL  <- renderPlot(plot_top_hours(data(), input$b_col, input$b_n) + theme_minimal())
   output$b_top_hoursTB <- renderTable(top_hours(data(), input$b_col, input$b_n))
-  # skip rates
   output$b_skipPL  <- renderPlot(plot_artist_skips(data(), input$b_which, input$b_n) + theme_minimal())
   output$b_skipTB <- renderTable(artist_skips(data(), input$b_which, input$b_n))
-  # discovery (no inputs needed)
   output$b_discoveryPL <- renderPlot(plot_discovery(data()) + theme_minimal() )
-  # loyalty
   output$b_loyaltyPL  <- renderPlot(plot_artist_loyalty(data(), input$b_n)+ theme_minimal())
   output$b_loyaltyTB<- renderTable(artist_loyalty(data(), input$b_n))
-  # summary: print_summary() uses cat(), so it needs renderPrint
   output$b_summary <- renderPrint(print_summary(data()))
   
   #time patterns
@@ -128,20 +127,17 @@ server <- function(input, output) {
   
   output$t_heatmap  <- renderPlot(plot_heatmap(time_data(), input$t_metric))
   output$t_timeline <- renderPlot(plot_listening_timeline(time_data(), input$t_by))
-  
   output$t_platform <- renderPlot(plot_platform_breakdown(time_data()))
   output$t_streak   <- renderTable(head(longest_streak(time_data()), 5))
-  
   output$t_shufflePL  <- renderPlot(shuffle_vs_intentional(time_data()))
   output$t_shuffleTB <- renderTable(shuffle_summary(time_data()))
-  
   output$t_late <- renderTable(
     late_night_stats(time_data(), input$t_hours[1]:input$t_hours[2])
   )
   
   output$t_mood <- renderPlot(plot_mood_by_hour(time_data(), input$t_minplays))
   
-  #livia
+  #livia part 
   genre_data <- reactive(load_genre_data("listening_data.csv"))
   genre_mood_server(input, output, genre_data)
 }
